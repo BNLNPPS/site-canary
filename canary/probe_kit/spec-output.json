@@ -1,6 +1,6 @@
 {
   "outDS": "group.EIC.canary.output.%QTAG%.%STAMP%",
-  "exec": "echo canary-pilot-output > group.EIC.canary.output.%QTAG%.%STAMP%.out.txt",
+  "exec": "echo canary-pilot-output > ../group.EIC.canary.output.%QTAG%.%STAMP%.out.txt",
   "stageOutFiles": ["out.txt"],
   "site": "%QUEUE%",
   "prodSourceLabel": "test",

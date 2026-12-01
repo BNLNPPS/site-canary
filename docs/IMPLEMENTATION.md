@@ -242,7 +242,11 @@ payload search).
 `canary/probe_kit/spec-output.json`, submitted the same way, writes one
 small file that the pilot itself uploads to the queue's output RSE and
 PanDA registers (`stageOutFiles`), as a prun user job's output is
-delivered. Production payloads register their own outputs, so only this
+delivered. runGen runs the command in its `workDir` and removes it after
+moving back only the outputs named in its `-o` map, which this submission
+does not pass, so the command writes the file into the job directory
+(`../<LFN>`) where the pilot finds it. Production payloads register their
+own outputs, so only this
 probe exercises the pilot's output upload and its registration (swf-epicprod
 NATIVE_PILOT_CANARY.md, Uploads by a protocol the catalog refuses).
 
