@@ -20,8 +20,10 @@ and read: ``registration``, true for a failure at output registration
 ``declined``, the landing check's decline on an excluded node (exit 80);
 and ``glidein_lost``, a job whose batch worker went away under it with no
 code from the pilot, the payload or the transformation (the glidein
-evicted or its reconnect lease expired). The last two are set aside before
-judgment and counted.
+evicted or its reconnect lease expired); and ``memory_over``, a failed job
+whose recorded peak memory exceeds the memory it asked for, the task's
+overrun that the batch system held or killed. The last three are set aside
+before judgment and counted.
 """
 
 DEFAULTS = {
@@ -220,6 +222,7 @@ def decide_nodes(rows, calibration, settings=None, finished_elsewhere=None):
     malformed = 0
     declined = 0
     glidein_lost = 0
+    memory_over = 0
     jobs = 0
     for row in rows or ():
         queue = (row or {}).get('queue')
@@ -238,6 +241,14 @@ def decide_nodes(rows, calibration, settings=None, finished_elsewhere=None):
             # reconnect lease): the glidein's fate, not the node's work.
             # NotreDame, 2026-11-23: 15 hosts excluded on 179 such losses.
             glidein_lost += 1
+            continue
+        if row.get('memory_over'):
+            # The job outgrew the memory it asked for, and the batch system
+            # held or killed it there: the task's demand, not the node's
+            # work. Fir fc30415, 2026-11-27: excluded on nine of 42182's
+            # jobs held above their 4 GB request while the task overran
+            # its request on many Fir hosts.
+            memory_over += 1
             continue
         jobs += 1
         q = per_queue.setdefault(queue, {'hosts': {}, 'finished_tasks': {}, 'not_nodes': {}})
@@ -356,7 +367,7 @@ def decide_nodes(rows, calibration, settings=None, finished_elsewhere=None):
         }
     return {'queues': out_queues, 'tripped': tripped, 'judged': judged_total,
             'hosts': hosts_total, 'jobs': jobs, 'malformed': malformed, 'declined': declined,
-            'glidein_lost': glidein_lost, 'settings': cfg}
+            'glidein_lost': glidein_lost, 'memory_over': memory_over, 'settings': cfg}
 
 
 def _outlier(ev, others_n, others_fraction, cfg):

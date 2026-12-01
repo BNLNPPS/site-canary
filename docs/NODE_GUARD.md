@@ -176,6 +176,19 @@ A node that kills its jobs leaves the pilot's or the payload's code (voh5,
 their 40-minute "fixed run time" the reconnect lease, while task 42156
 finished 9,992 of its 10,000 jobs. They were cleared on Torre's decision.
 
+A failed job whose recorded peak memory exceeds the memory it asked for
+(the record's `maxrss` above its `minramcount`) is set aside the same way
+and counted (`memory_over`): the task outgrew its request and the batch
+system held or killed it there, which is the task's demand, not the node's
+work. The task's own memory instruments own it (swf-epicprod
+SEGFAULT_DIAGNOSIS.md, memory findings). A node that kills jobs below their
+request still reads as what it is (voh5, 2026-09-14: 2.27 GB against a
+higher request). The case that named it: on 2026-11-27 the Fir host fc30415
+behind BNL_OSG_PanDA_1 was excluded as a fixed-time kill on nine jobs of
+task 42182 that Condor held for memory above their 4 GB request, while the
+task overran its request on many Fir hosts. It was cleared on Torre's
+decision on 2026-12-01.
+
 A node under the job floor is judged for the fixed-time kill only and
 listed only when it trips. A node whose failures are not fast and not
 at one time, or whose tasks finish nowhere on the queue or fail on its
@@ -232,7 +245,9 @@ its actor
 `black_hole`, `half_open`, `pinned` (a person's decision, not
 overridden). A black hole expires after `expiry_h` into `half_open`:
 one job may land; a clean outcome clears, a fast failure reopens for
-twice the expiry. A person may clear or pin at any time.
+twice the expiry. A person may clear or pin at any time, on the Node
+guard page or, for a session carrying the decision, with swf-monitor
+`scripts/node-guard-set.py`.
 
 The record is `canary.store.nodes`: `transition` is the pure rule
 (the node's current state and the cycle's reading in, the next state
