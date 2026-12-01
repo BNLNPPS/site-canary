@@ -239,6 +239,13 @@ the queue's pilot takes to see an instant payload end. On 18 November
 on OSG (swf-epicprod NATIVE_PILOT_CANARY.md, The memory monitor's
 payload search).
 
+`canary/probe_kit/spec-output.json`, submitted the same way, writes one
+small file that the pilot itself uploads to the queue's output RSE and
+PanDA registers (`stageOutFiles`), as a prun user job's output is
+delivered. Production payloads register their own outputs, so only this
+probe exercises the pilot's output upload and its registration (swf-epicprod
+NATIVE_PILOT_CANARY.md, Uploads by a protocol the catalog refuses).
+
 ### Collection
 
 Collection (`canary.probe.collect_run_outcomes`) brings every open run
