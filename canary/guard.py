@@ -22,8 +22,10 @@ and ``glidein_lost``, a job whose batch worker went away under it with no
 code from the pilot, the payload or the transformation (the glidein
 evicted or its reconnect lease expired); and ``memory_over``, a failed job
 whose recorded peak memory exceeds the memory it asked for, the task's
-overrun that the batch system held or killed. The last three are set aside
-before judgment and counted.
+overrun that the batch system held or killed; and ``token_refused``, a job
+the PanDA server refused a storage token (the payload's exit 90 at the
+landing, 91 at upload): CILogon's refusal, the same on every node. The
+last four are set aside before judgment and counted.
 """
 
 DEFAULTS = {
@@ -223,6 +225,7 @@ def decide_nodes(rows, calibration, settings=None, finished_elsewhere=None):
     declined = 0
     glidein_lost = 0
     memory_over = 0
+    token_refused = 0
     jobs = 0
     for row in rows or ():
         queue = (row or {}).get('queue')
@@ -235,6 +238,12 @@ def decide_nodes(rows, calibration, settings=None, finished_elsewhere=None):
             # The landing check's decline on an excluded node is the
             # guard's own action, never evidence about the node.
             declined += 1
+            continue
+        if row.get('token_refused'):
+            # CILogon refused the storage token (exit 90 or 91): a refusal
+            # every node's jobs meet alike, never evidence about the node.
+            # 2026-12-04: 9,257 jobs failed at upload in two refusals.
+            token_refused += 1
             continue
         if row.get('glidein_lost'):
             # The batch layer lost the job's worker (eviction, an expired
@@ -367,7 +376,8 @@ def decide_nodes(rows, calibration, settings=None, finished_elsewhere=None):
         }
     return {'queues': out_queues, 'tripped': tripped, 'judged': judged_total,
             'hosts': hosts_total, 'jobs': jobs, 'malformed': malformed, 'declined': declined,
-            'glidein_lost': glidein_lost, 'memory_over': memory_over, 'settings': cfg}
+            'glidein_lost': glidein_lost, 'memory_over': memory_over,
+            'token_refused': token_refused, 'settings': cfg}
 
 
 def _outlier(ev, others_n, others_fraction, cfg):

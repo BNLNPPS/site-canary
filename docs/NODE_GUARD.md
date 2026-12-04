@@ -189,6 +189,14 @@ task 42182 that Condor held for memory above their 4 GB request, while the
 task overran its request on many Fir hosts. It was cleared on Torre's
 decision on 2026-12-01.
 
+A job the PanDA server refused a storage token is set aside the same way
+and counted (`token_refused`): the payload's exit 90, at the landing, or
+91, at upload (swf-epicprod EPICPROD_PAYLOAD.md, item 30). The server
+mints the token through CILogon, so the refusal is the same for every
+node's jobs. The case that named it: on 2026-12-04 CILogon refused tokens
+from 09:30 to 10:20 and from 14:20 to 14:58 ET, and 9,257 jobs failed at
+upload across every queue.
+
 A node under the job floor is judged for the fixed-time kill only and
 listed only when it trips. A node whose failures are not fast and not
 at one time, or whose tasks finish nowhere on the queue or fail on its
