@@ -16,8 +16,11 @@ def decide(policy, evidence):
     """Decide one queue's verdict from its passive evidence.
 
     evidence: dict with sample_age_hours (None if no sample), njobs,
-    failure_rate, wait_median_s, wait_p90_s, low_stats.
+    failure_rate, wait_median_s, wait_p90_s, low_stats, probe_wait_h
+    (the oldest unstarted canary probe, None if none waits).
     Returns (verdict, reason) with reason stating the rule exactly.
+    A probe unstarted past probe_wait_max_hours fails the queue whatever
+    its ended jobs say: the site is not starting work.
     """
     max_age = policy['evidence']['sample_max_age_hours']
     if evidence.get('sample_age_hours') is None:
@@ -25,6 +28,11 @@ def decide(policy, evidence):
     if evidence['sample_age_hours'] > max_age:
         return 'unknown', (f'sample age {evidence["sample_age_hours"]:.1f}h '
                            f'exceeds {max_age}h')
+    probe_bar = policy['evidence']['probe_wait_max_hours']
+    probe_wait = evidence.get('probe_wait_h')
+    if probe_wait is not None and probe_wait > probe_bar:
+        return 'failing', (f'canary probe unstarted {probe_wait:.1f}h, '
+                           f'past {probe_bar}h')
     if evidence.get('low_stats') or (
             evidence.get('njobs', 0) < policy['evidence']['min_jobs']):
         return 'insufficient', (f'{evidence.get("njobs", 0)} jobs below '
@@ -71,6 +79,8 @@ def apply(policy, write=False):
             'wait_median_s': sample.wait_median_s if sample else None,
             'wait_p90_s': sample.wait_p90_s if sample else None,
             'low_stats': bool(sample and sample.metrics.get('low_stats')),
+            'probe_wait_h': (sample.metrics.get('probe_oldest_wait_h')
+                             if sample else None),
         }
         verdict, reason = decide(policy, evidence)
 

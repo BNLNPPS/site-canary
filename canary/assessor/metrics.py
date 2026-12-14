@@ -4,10 +4,12 @@ Pure functions: rows in, metrics out. A job row carries at least
 computingsite, creationtime, starttime, and jobstatus; timestamps are
 datetimes or ISO strings. Queues below the statistics threshold keep
 their entry with null percentiles and low_stats set — quiet queues are
-probe targets and must stay visible.
+probe targets and must stay visible. Waiting canary probes (computingsite,
+creationtime) give each queue's oldest unstarted probe, in hours at the
+window's end.
 """
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 
 from ..queue_names import is_test_queue
 
@@ -31,10 +33,37 @@ def _percentile(sorted_values, fraction):
     return sorted_values[idx]
 
 
-def compute_queue_metrics(rows, window_start, window_end, min_jobs=50):
+def _probe_waits(waiting_probes, window_end):
+    """{queue: (count, oldest wait in hours)} for unstarted canary probes.
+    Returns the map and the number of malformed rows. PanDA's naive
+    timestamps are UTC."""
+    waits, malformed = {}, 0
+    for row in waiting_probes:
+        site = row.get('computingsite')
+        try:
+            created = _dt(row.get('creationtime'))
+        except (ValueError, TypeError) as e:
+            logger.error("bad probe creationtime for %s: %s", site, e)
+            created = None
+        if not site or created is None:
+            malformed += 1
+            continue
+        if is_test_queue(site):
+            continue
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        hours = max(0.0, (window_end - created).total_seconds() / 3600.0)
+        n, oldest = waits.get(site, (0, 0.0))
+        waits[site] = (n + 1, max(oldest, hours))
+    return waits, malformed
+
+
+def compute_queue_metrics(rows, window_start, window_end, min_jobs=50,
+                          waiting_probes=()):
     """Compute per-queue metrics over the window. Returns a list of
     dicts sorted by descending job count. Malformed rows are counted
-    and reported in the result, never silently dropped."""
+    and reported in the result, never silently dropped. A queue with
+    waiting probes and no ended job still gets its entry."""
     window_hours = (window_end - window_start).total_seconds() / 3600.0
     queues = {}
     malformed = 0
@@ -63,8 +92,15 @@ def compute_queue_metrics(rows, window_start, window_end, min_jobs=50):
         if created and started and started >= created:
             q['waits'].append((started - created).total_seconds())
 
+    probe_waits, bad_probes = _probe_waits(waiting_probes, window_end)
+    malformed += bad_probes
+    for name in probe_waits:
+        queues.setdefault(name, {'finished': 0, 'failed': 0, 'other': 0,
+                                 'waits': []})
+
     results = []
     for name, q in queues.items():
+        probes_waiting, probe_wait_h = probe_waits.get(name, (0, None))
         njobs = q['finished'] + q['failed']
         waits = sorted(q['waits'])
         low_stats = njobs < min_jobs
@@ -81,6 +117,9 @@ def compute_queue_metrics(rows, window_start, window_end, min_jobs=50):
                              else round(q['failed'] / njobs, 4)),
             'finished_per_hour': (round(q['finished'] / window_hours, 3)
                                   if window_hours > 0 else None),
+            'probes_waiting': probes_waiting,
+            'probe_oldest_wait_h': (None if probe_wait_h is None
+                                    else round(probe_wait_h, 1)),
         }
         results.append(entry)
     results.sort(key=lambda e: -e['njobs'])

@@ -33,16 +33,19 @@ def cmd_assess(args):
 
     window_end = datetime.now(timezone.utc)
     window_start = window_end - timedelta(days=args.window_days)
+    waiting_probes = []
     try:
         if args.snapshot:
             rows = sources.load_snapshot(args.snapshot)
         else:
             rows = sources.query_panda(window_start)
+            waiting_probes = sources.query_waiting_probes()
     except sources.SourceError as e:
         print(f'ERROR: {e}', file=sys.stderr)
         return 1
     assessment = metrics.compute_queue_metrics(
-        rows, window_start, window_end, min_jobs=args.min_jobs)
+        rows, window_start, window_end, min_jobs=args.min_jobs,
+        waiting_probes=waiting_probes)
     if args.json:
         print(json.dumps(assessment, indent=2))
     else:

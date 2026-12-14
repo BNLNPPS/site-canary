@@ -29,9 +29,10 @@ def write_samples(assessment):
             wait_median_s=entry['wait_median_s'],
             wait_p90_s=entry['wait_p90_s'],
             failure_rate=entry['failure_rate'],
-            metrics={k: entry[k] for k in
+            metrics={k: entry.get(k) for k in
                      ('finished', 'failed', 'other_status', 'low_stats',
-                      'finished_per_hour')},
+                      'finished_per_hour', 'probes_waiting',
+                      'probe_oldest_wait_h')},
         )
         written.append(str(sample.id))
     logger.info("wrote %d passive samples", len(written))

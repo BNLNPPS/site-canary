@@ -87,13 +87,26 @@ def test_assessor_metrics():
                  'creationtime': start.isoformat(),
                  'starttime': start.isoformat()})
     rows.append({'bogus': True})
-    result = compute_queue_metrics(rows, start, end, min_jobs=50)
-    busy, quiet = result['queues']
+    # PanDA's naive UTC timestamps; STUCK has a probe and no ended job
+    naive_end = end.replace(tzinfo=None)
+    probes = [{'computingsite': 'STUCK',
+               'creationtime': naive_end - timedelta(hours=72)},
+              {'computingsite': 'BUSY',
+               'creationtime': naive_end - timedelta(minutes=30)},
+              {'computingsite': 'BUSY',
+               'creationtime': naive_end - timedelta(hours=2)}]
+    result = compute_queue_metrics(rows, start, end, min_jobs=50,
+                                   waiting_probes=probes)
+    busy, quiet, stuck = result['queues']
     assert busy['queue'] == 'BUSY' and busy['njobs'] == 60
     assert busy['wait_median_s'] == 60.0
     assert busy['failure_rate'] == 0.25
+    assert busy['probes_waiting'] == 2 and busy['probe_oldest_wait_h'] == 2.0
     assert quiet['queue'] == 'QUIET' and quiet['low_stats']
     assert quiet['wait_median_s'] is None
+    assert quiet['probe_oldest_wait_h'] is None
+    assert stuck['queue'] == 'STUCK' and stuck['njobs'] == 0
+    assert stuck['probe_oldest_wait_h'] == 72.0
     assert result['malformed_rows'] == 1
     assert result['excluded_test_rows'] == 1
 
@@ -126,6 +139,13 @@ def test_policy_decide():
     assert decide(policy, {**base, 'sample_age_hours': 48,
                            'failure_rate': 0.05})[0] == 'unknown'
     assert decide(policy, {'sample_age_hours': None})[0] == 'unknown'
+    # a probe unstarted past the bar fails the queue, quiet or not
+    assert decide(policy, {**base, 'failure_rate': 0.05,
+                           'probe_wait_h': 72.0})[0] == 'failing'
+    assert decide(policy, {**base, 'njobs': 0, 'low_stats': True,
+                           'probe_wait_h': 72.0})[0] == 'failing'
+    assert decide(policy, {**base, 'failure_rate': 0.05,
+                           'probe_wait_h': 2.5})[0] == 'healthy'
 
 
 def test_policy_rejects_missing_required_settings():

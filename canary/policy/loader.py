@@ -12,7 +12,7 @@ import yaml
 DEFAULT_POLICY = os.path.join(os.path.dirname(__file__), 'epic.yaml')
 
 TOP_KEYS = {'policy', 'version', 'evidence', 'verdicts'}
-EVIDENCE_KEYS = {'sample_max_age_hours', 'min_jobs'}
+EVIDENCE_KEYS = {'sample_max_age_hours', 'min_jobs', 'probe_wait_max_hours'}
 CONDITION_FIELDS = {'failure_rate', 'njobs', 'wait_median_s', 'wait_p90_s'}
 OPS = {'>=': operator.ge, '>': operator.gt, '<=': operator.le,
        '<': operator.lt, '==': operator.eq}
@@ -75,6 +75,10 @@ def load_policy(path=None):
     if (not isinstance(min_jobs, int)
             or isinstance(min_jobs, bool) or min_jobs <= 0):
         raise PolicyError('min_jobs must be a positive integer')
+    probe_bar = doc['evidence']['probe_wait_max_hours']
+    if (not isinstance(probe_bar, (int, float))
+            or isinstance(probe_bar, bool) or probe_bar <= 0):
+        raise PolicyError('probe_wait_max_hours must be a positive number')
     if not isinstance(doc['verdicts'], list):
         raise PolicyError('policy verdicts must be a list')
     rules = []

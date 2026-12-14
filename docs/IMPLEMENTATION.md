@@ -125,6 +125,14 @@ with a single query, and development anywhere. The live query is
 verified against the BNL instance: the schema matches as written
 (SWF_INTEGRATION.md).
 
+`--panda` also reads the canary probes no pilot has taken
+(`doma_panda.jobsactive4`, `processingtype` `canary`, no start time,
+status defined through starting). Each queue's count and oldest wait at
+the window's end are `probes_waiting` and `probe_oldest_wait_h`; a
+queue with a waiting probe and no ended job still gets an entry. Ended
+jobs alone cannot show a site that has stopped starting work: its
+window keeps the healthy jobs from before the stop.
+
 `--write` stores one `PassiveSample` per assessed queue: typed columns
 for the core instrument (`njobs`, `wait_median_s`, `wait_p90_s`,
 `failure_rate`), the remainder in `metrics`. Queues are created on
@@ -137,7 +145,7 @@ excluded; they produce no passive sample or policy verdict.
 The policy is a compact, versioned YAML document; the packaged ePIC
 policy is `canary/policy/epic.yaml`, overridable via `CANARY_POLICY`.
 It declares evidence requirements (maximum sample age, minimum job
-count) and an ordered rule list of `field op value` conditions over
+count, maximum unstarted-probe wait) and an ordered rule list of `field op value` conditions over
 the passive metrics — parsed and validated at load time
 (`canary/policy/loader.py`), never evaluated as expressions. Unknown
 keys, missing evidence settings, missing or duplicate queue-state
@@ -145,8 +153,10 @@ rules, malformed boundaries, fields, and operators fail the load.
 
 Evaluation (`canary/policy/engine.py`) separates the pure decision
 from its application. `decide(policy, evidence)` returns the verdict
-and its exact reason; stale evidence yields `unknown`, low statistics
-yield `insufficient`. `apply()` records one `Verdict` per queue with
+and its exact reason; stale evidence yields `unknown`; a canary probe
+unstarted longer than `probe_wait_max_hours` (12 in the ePIC policy,
+version 2) yields `failing` ahead of every other rule, quiet queue or
+not; low statistics yield `insufficient`. `apply()` records one `Verdict` per queue with
 the full evidence and updates the queue status to that verdict with
 `StatusChange` provenance. A manually pinned status is not overridden.
 The advisory development policy has no sticky state: every current

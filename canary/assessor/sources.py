@@ -24,6 +24,18 @@ WHERE modificationtime >= %(since)s
   AND jobstatus IN ('finished', 'failed')
 """
 
+# Canary probes no pilot has taken yet. Probes dispatch promptly
+# (DESIGN.md, Time-to-verdict), so a probe still waiting measures the
+# site's failure to start work, not queue depth.
+PROBE_WAITING_SQL = """
+SELECT computingsite, creationtime
+FROM doma_panda.jobsactive4
+WHERE processingtype = 'canary'
+  AND starttime IS NULL
+  AND jobstatus IN ('defined', 'assigned', 'activated', 'throttled',
+                    'sent', 'starting')
+"""
+
 
 class SourceError(Exception):
     """A source that cannot deliver rows."""
@@ -54,6 +66,20 @@ def dump_snapshot(rows, path):
 
 def query_panda(since):
     """Query the PanDA accounting database. Requires CANARY_PANDA_DSN."""
+    rows = _query(PANDA_SQL, {'since': since})
+    logger.info("panda source: %d rows since %s", len(rows), since)
+    return rows
+
+
+def query_waiting_probes():
+    """Canary probes waiting unstarted, from PanDA's active jobs table.
+    Requires CANARY_PANDA_DSN."""
+    rows = _query(PROBE_WAITING_SQL, {})
+    logger.info("panda source: %d canary probes waiting", len(rows))
+    return rows
+
+
+def _query(sql, params):
     if not PANDA_DSN:
         raise SourceError('CANARY_PANDA_DSN is not set; use a snapshot '
                           'source away from the PanDA database host')
@@ -64,10 +90,8 @@ def query_panda(since):
     try:
         with psycopg.connect(PANDA_DSN) as conn:
             with conn.cursor() as cur:
-                cur.execute(PANDA_SQL, {'since': since})
+                cur.execute(sql, params)
                 columns = [d.name for d in cur.description]
-                rows = [dict(zip(columns, r)) for r in cur.fetchall()]
+                return [dict(zip(columns, r)) for r in cur.fetchall()]
     except psycopg.Error as e:
         raise SourceError(f'PanDA accounting query failed: {e}') from e
-    logger.info("panda source: %d rows since %s", len(rows), since)
-    return rows

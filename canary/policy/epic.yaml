@@ -6,12 +6,16 @@
 # versioned commit.
 
 policy: epic
-version: "1"
+version: "2"
 
 evidence:
   # Passive evidence is the latest passive sample per queue.
   sample_max_age_hours: 24   # older evidence cannot judge: verdict unknown
   min_jobs: 50               # fewer jobs cannot judge: verdict insufficient
+  # A canary probe no pilot has started for longer than this: verdict
+  # failing, ahead of the ended-job rules (the site is not starting work).
+  # Probe starts run minutes; Perlmutter's batch queue has held one 2.5 h.
+  probe_wait_max_hours: 12
 
 verdicts:
   # First matching rule decides, top to bottom.
