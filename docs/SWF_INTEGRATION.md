@@ -151,7 +151,7 @@ standing installation on the swf-testbed host (`pandaserver02`).
   and the queue; the agent's handler runs `canary payload-canary`, which
   submits through the release's production submit doer
   (`scripts/submit-evgen-task.py` in canary mode, `CANARY_PAYLOAD_SUBMIT`
-  overrides) with the agent's `EVGEN_X509_PROXY`. Collection of the
+  overrides). Collection of the
   verdict rides the probe-dispatch cycle. A reproduction of a crash
   signature (swf-epicprod SEGFAULT_DIAGNOSIS.md, Reproduction) is a
   payload canary whose message also carries the signature, the crashed

@@ -187,9 +187,9 @@ def _developer_settings(body):
     if bad:
         return {}, (f'A switch is EPICPROD_SWITCH_<NAME>=<value>, the value without '
                     f'spaces or shell characters: {bad[0][:80]}')
-    credential = str(body.get('credential') or 'x509').strip()
-    if credential not in ('x509', 'token', 'panda'):
-        return {}, 'The credential is x509, token or panda.'
+    credential = str(body.get('credential') or 'panda').strip()
+    if credential not in ('panda', 'token'):
+        return {}, 'The credential is panda or token.'
     try:
         threads = int(body.get('threads') or 0)
     except (TypeError, ValueError):
@@ -201,7 +201,7 @@ def _developer_settings(body):
         out['payload_ref'] = ref
     if switches:
         out['switches'] = switches
-    if credential != 'x509':
+    if credential != 'panda':
         out['credential'] = credential
     if threads:
         out['threads'] = threads

@@ -260,7 +260,7 @@ def dispatch_payload_canary(now, task_name, queue_name, submit_script=None,
                             row=None, row_text='', mem_limit_mb=None,
                             signature='', pandaid=None, container='',
                             request_id='', trigger=None, threads=0,
-                            payload_ref='', switches=(), credential='x509',
+                            payload_ref='', switches=(), credential='panda',
                             sender='', es_events=0):
     """Submit one payload canary through the production submit doer in
     its canary mode and record it as a ProbeRun of kind payload. Every
@@ -326,7 +326,7 @@ def dispatch_payload_canary(now, task_name, queue_name, submit_script=None,
         data['payload_ref'] = payload_ref
     if switches:
         data['switches'] = list(switches)
-    if credential and credential != 'x509':
+    if credential and credential != 'panda':
         data['credential'] = credential
     if sender:
         data['sender'] = sender
@@ -351,13 +351,10 @@ def dispatch_payload_canary(now, task_name, queue_name, submit_script=None,
         cmd += ['--canary-payload-ref', payload_ref]
     for switch in switches or ():
         cmd += ['--canary-switch', switch]
-    if credential and credential != 'x509':
+    if credential and credential != 'panda':
         cmd += ['--canary-credential', credential]
     if es_events:
         cmd += ['--canary-es-events', str(int(es_events))]
-    proxy = os.environ.get('EVGEN_X509_PROXY')
-    if proxy:
-        cmd += ['--proxy', proxy]
     result = {'queue': queue.name, 'task': task_name, 'stamp': stamp,
               'run_id': str(run_row.id)}
     try:
@@ -387,8 +384,8 @@ def dispatch_payload_canary(now, task_name, queue_name, submit_script=None,
 
 def _did_available(dids):
     """Whether every DID has an available replica in JLab Rucio, read as
-    the eicprod account by a token from the PanDA server, else through the
-    proxy the agent holds (swf_epicprod.jlab_auth). None when the catalog
+    the eicprod account by a token from the PanDA server
+    (swf_epicprod.jlab_auth). None when the catalog
     could not be read: unverified, never a failed check."""
     import os
     if not dids:
@@ -396,8 +393,7 @@ def _did_available(dids):
     try:
         from swf_epicprod.jlab_auth import rucio_client
         host = os.environ.get('JLAB_RUCIO_URL', 'https://rucio-server.jlab.org:443')
-        client = rucio_client(account='eicprod', host=host,
-                              proxy=os.environ.get('EVGEN_X509_PROXY') or None)
+        client = rucio_client(account='eicprod', host=host)
         wanted = [{'scope': 'epic', 'name': d} for d in dids]
         available = set()
         for rep in client.list_replicas(wanted, all_states=True):
