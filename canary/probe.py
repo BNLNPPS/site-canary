@@ -567,13 +567,34 @@ def _collect_payload(run_row, job, raw_metadata, data, ProbeRun, counts):
     run_row.save(update_fields=['status', 'data', 'modified_at'])
 
 
+def campaign_container(campaign, rows):
+    """The container of the campaign's newest Standard Production
+    configuration, as (image, configuration name): of the configurations
+    named "<release> Standard Production...", the highest release, the plain
+    configuration before its variants. ('', '') when the campaign has none."""
+    import re
+
+    found = []
+    for row in rows:
+        name = str(row.get('name') or '')
+        match = re.match(r'(\d+(?:\.\d+)+) Standard Production', name)
+        if (match and (match.group(1) + '.').startswith(campaign + '.')
+                and row.get('container_image')):
+            release = tuple(int(x) for x in match.group(1).split('.'))
+            found.append((release, -len(name), row['container_image'], name))
+    return max(found)[2:] if found else ('', '')
+
+
 def resolve_probe_container():
     """The current campaign's production container as PCS records it:
-    the campaign from the campaign status API, the container from that
-    campaign's Standard Production configuration. Returns (image, note);
-    image is '' when the lookup fails, with the reason in the note, and
-    the submit script's fallback then applies. Never raises."""
+    the campaign from the campaign status API's cheap form (the full
+    status took 26 s on 2026-12-24, past the timeout here, and every probe
+    from 12-22 ran the fallback), the container from that campaign's newest
+    Standard Production configuration. Returns (image, note); image is ''
+    when the lookup fails, with the reason in the note, and the submit
+    script's fallback then applies. Never raises."""
     import json
+    import re
     import ssl
     import urllib.request
 
@@ -590,17 +611,17 @@ def resolve_probe_container():
             return json.load(r)
 
     try:
-        campaign = str(_get('/pcs/api/campaigns/status/').get('campaign') or '')
+        targets = _get('/pcs/api/campaigns/status/?targets_only=1').get('targets') or []
+        campaign = max((str(t) for t in targets), default='',
+                       key=lambda name: [int(x) for x in re.findall(r'\d+', name)])
         if not campaign:
             return '', 'no current campaign in the status API; fallback'
         rows = _get('/pcs/api/prod-configs/?search='
                     + urllib.request.quote(f'{campaign} Standard Production'))
         rows = rows if isinstance(rows, list) else rows.get('results') or []
-        for row in rows:
-            name = str(row.get('name') or '')
-            if name.startswith(campaign) and 'Standard Production' in name \
-                    and row.get('container_image'):
-                return row['container_image'], f'{name} (PCS)'
+        image, name = campaign_container(campaign, rows)
+        if image:
+            return image, f'{name} (PCS)'
         return '', f'no Standard Production config with a container for {campaign}; fallback'
     except Exception as e:                                      # noqa: BLE001
         logger.warning('probe container lookup failed: %s', e)

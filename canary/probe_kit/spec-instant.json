@@ -12,5 +12,5 @@
   "walltimeHours": 0.084,
   "skipScout": true,
   "maxAttempt": 1,
-  "containerImage": "/cvmfs/singularity.opensciencegrid.org/eicweb/eic_xl:26.07.3-stable"
+  "containerImage": "/cvmfs/singularity.opensciencegrid.org/eicweb/eic_xl:26.12.1-stable"
 }

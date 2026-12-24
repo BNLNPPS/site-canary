@@ -138,9 +138,11 @@ standing installation on the swf-testbed host (`pandaserver02`).
   through a full deploy. For a run by hand against another tree,
   `CANARY_PROBE_SUBMIT_CMD`, `CANARY_KIT_SOURCE`, `CANARY_DISPATCHER`,
   `CANARY_PRMON`, and `SWF_MONITOR_RELEASE` override. The probe's
-  container is the current campaign's production image resolved from
-  PCS through `SWF_MONITOR_URL` at dispatch (`CANARY_CONTAINER_IMAGE`
-  overrides); the spec's `containerImage` is the fallback. A probe
+  container is the current campaign's production image, that of its
+  newest Standard Production configuration, resolved from PCS through
+  `SWF_MONITOR_URL` at dispatch (`CANARY_CONTAINER_IMAGE` overrides);
+  the spec's `containerImage` is the fallback, and the run's
+  `container_note` says when it was used. A probe
   runs at task priority 951, one above the top production level (950):
   PanDA dispatches equal priorities oldest task first, so a probe at a
   production priority waits behind that queue's whole backlog. On
