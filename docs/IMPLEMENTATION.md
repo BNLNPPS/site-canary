@@ -127,7 +127,9 @@ verified against the BNL instance: the schema matches as written
 
 `--panda` also reads the canary probes no pilot has taken
 (`doma_panda.jobsactive4`, `processingtype` `canary`, no start time,
-status defined through starting). Each queue's count and oldest wait at
+status defined through starting; a `throttled` job, held by PanDA because
+its own task is paused, is not counted: from 24 December 2026, when two
+paused trials turned `BNL_OSG_PanDA_1` failing). Each queue's count and oldest wait at
 the window's end are `probes_waiting` and `probe_oldest_wait_h`; a
 queue with a waiting probe and no ended job still gets an entry. Ended
 jobs alone cannot show a site that has stopped starting work: its

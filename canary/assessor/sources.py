@@ -26,14 +26,16 @@ WHERE modificationtime >= %(since)s
 
 # Canary probes no pilot has taken yet. Probes dispatch promptly
 # (DESIGN.md, Time-to-verdict), so a probe still waiting measures the
-# site's failure to start work, not queue depth.
+# site's failure to start work, not queue depth. A throttled job is left out:
+# PanDA holds it because its own task is paused or throttled, and offers it to
+# no pilot, so its wait says nothing about the site.
 PROBE_WAITING_SQL = """
 SELECT computingsite, creationtime
 FROM doma_panda.jobsactive4
 WHERE processingtype = 'canary'
   AND starttime IS NULL
-  AND jobstatus IN ('defined', 'assigned', 'activated', 'throttled',
-                    'sent', 'starting')
+  AND jobstatus IN ('defined', 'assigned', 'activated', 'sent',
+                    'starting')
 """
 
 

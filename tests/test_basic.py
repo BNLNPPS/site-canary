@@ -148,6 +148,15 @@ def test_policy_decide():
                            'probe_wait_h': 2.5})[0] == 'healthy'
 
 
+def test_waiting_probes_leave_out_jobs_held_by_their_task():
+    from canary.assessor.sources import PROBE_WAITING_SQL
+    # a paused task's jobs are throttled: no pilot is offered them
+    assert "'throttled'" not in PROBE_WAITING_SQL
+    # a probe the site itself does not start still counts (GREX, 14 December)
+    assert "'activated'" in PROBE_WAITING_SQL
+    assert "'starting'" in PROBE_WAITING_SQL
+
+
 def test_policy_rejects_missing_required_settings():
     from canary.policy.loader import PolicyError, load_policy
 
