@@ -6,7 +6,8 @@ datetimes or ISO strings. Queues below the statistics threshold keep
 their entry with null percentiles and low_stats set — quiet queues are
 probe targets and must stay visible. Waiting canary probes (computingsite,
 creationtime) give each queue's oldest unstarted probe, in hours at the
-window's end.
+window's end. The end of a queue's latest finished job is its proof that
+the site runs work (policy/engine.py, stand_failing).
 """
 import logging
 from datetime import datetime, timezone
@@ -76,7 +77,8 @@ def compute_queue_metrics(rows, window_start, window_end, min_jobs=50,
             excluded_test_rows += 1
             continue
         q = queues.setdefault(row['computingsite'], {
-            'finished': 0, 'failed': 0, 'other': 0, 'waits': []})
+            'finished': 0, 'failed': 0, 'other': 0, 'waits': [],
+            'last_finished': None})
         status = row['jobstatus']
         if status in ('finished', 'failed'):
             q[status] += 1
@@ -84,6 +86,7 @@ def compute_queue_metrics(rows, window_start, window_end, min_jobs=50,
             q['other'] += 1
         try:
             created, started = _dt(row.get('creationtime')), _dt(row.get('starttime'))
+            ended = _dt(row.get('endtime')) if status == 'finished' else None
         except (ValueError, TypeError) as e:
             logger.error("bad timestamp in row for %s: %s",
                          row['computingsite'], e)
@@ -91,12 +94,16 @@ def compute_queue_metrics(rows, window_start, window_end, min_jobs=50,
             continue
         if created and started and started >= created:
             q['waits'].append((started - created).total_seconds())
+        if ended:
+            if ended.tzinfo is None:
+                ended = ended.replace(tzinfo=timezone.utc)
+            q['last_finished'] = max(ended, q['last_finished'] or ended)
 
     probe_waits, bad_probes = _probe_waits(waiting_probes, window_end)
     malformed += bad_probes
     for name in probe_waits:
         queues.setdefault(name, {'finished': 0, 'failed': 0, 'other': 0,
-                                 'waits': []})
+                                 'waits': [], 'last_finished': None})
 
     results = []
     for name, q in queues.items():
@@ -117,6 +124,8 @@ def compute_queue_metrics(rows, window_start, window_end, min_jobs=50,
                              else round(q['failed'] / njobs, 4)),
             'finished_per_hour': (round(q['finished'] / window_hours, 3)
                                   if window_hours > 0 else None),
+            'last_finished_at': (q['last_finished'].isoformat()
+                                 if q['last_finished'] else None),
             'probes_waiting': probes_waiting,
             'probe_oldest_wait_h': (None if probe_wait_h is None
                                     else round(probe_wait_h, 1)),

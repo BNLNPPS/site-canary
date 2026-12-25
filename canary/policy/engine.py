@@ -7,6 +7,7 @@ apply() records verdicts and updates queue status to the current
 verdict unless the status is manually pinned.
 """
 import logging
+from datetime import datetime
 
 from .loader import OPS
 
@@ -47,6 +48,49 @@ def decide(policy, evidence):
     return 'unknown', 'no rule matched'
 
 
+def stand_failing(verdict, reason, evidence):
+    """A failing queue stays failing until a job finishes there.
+
+    Evidence that expires is not recovery: a waiting probe that PanDA closes,
+    a window that empties or one that still holds the jobs from before the
+    stop would each clear a dead site (UM_GREX_PanDA_1, 2026-12-25: its probe
+    expired unstarted, the queue read insufficient, and the pressure front
+    moved 50,000 jobs to it). ``failing_judged_at`` is when the queue was last
+    judged failing on evidence, None when its last judged verdict was another;
+    ``last_finished_at`` the end of its latest finished job, canaries
+    included. A queue that was never failing is untouched, however quiet.
+    Pure; returns (verdict, reason).
+    """
+    judged = evidence.get('failing_judged_at')
+    if verdict == 'failing' or not judged:
+        return verdict, reason
+    finished = evidence.get('last_finished_at')
+    if finished and datetime.fromisoformat(finished) > datetime.fromisoformat(judged):
+        return verdict, reason
+    return 'failing', (f'failing at {judged[:16]}Z and no job has finished '
+                       f'there since ({reason})')
+
+
+def _failing_judged_at(queue):
+    """When the queue was last judged failing on evidence, if its latest
+    judged verdict is failing; verdicts that could not judge and those of a
+    declared downtime are passed over."""
+    from django.db.models import Q
+
+    from ..store.models import Verdict
+    row = (Verdict.objects.filter(queue=queue, verdict__in=('healthy', 'degraded', 'failing'))
+           .filter(Q(evidence__declared='') | Q(evidence__declared__isnull=True))
+           .order_by('-created_at').first())
+    if row is None or row.verdict != 'failing':
+        return None
+    return row.evidence.get('failing_judged_at') or _utc(row.created_at)
+
+
+def _utc(when):
+    from datetime import timezone
+    return when.astimezone(timezone.utc).isoformat()
+
+
 def apply(policy, write=False):
     """Evaluate every queue; optionally record verdicts and apply
     transitions. Returns the per-queue results."""
@@ -82,7 +126,14 @@ def apply(policy, write=False):
             'probe_wait_h': (sample.metrics.get('probe_oldest_wait_h')
                              if sample else None),
         }
+        evidence['last_finished_at'] = (
+            sample.metrics.get('last_finished_at') if sample else None)
         verdict, reason = decide(policy, evidence)
+        if verdict == 'failing':
+            evidence['failing_judged_at'] = _utc(sample.window_end)
+        else:
+            evidence['failing_judged_at'] = _failing_judged_at(queue)
+            verdict, reason = stand_failing(verdict, reason, evidence)
 
         pinned = bool(queue.data.get('manual_pin'))
         held = hold_reason(declared.get(queue.name),

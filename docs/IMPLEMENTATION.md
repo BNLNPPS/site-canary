@@ -156,14 +156,22 @@ rules, malformed boundaries, fields, and operators fail the load.
 Evaluation (`canary/policy/engine.py`) separates the pure decision
 from its application. `decide(policy, evidence)` returns the verdict
 and its exact reason; stale evidence yields `unknown`; a canary probe
-unstarted longer than `probe_wait_max_hours` (12 in the ePIC policy,
-version 2) yields `failing` ahead of every other rule, quiet queue or
+unstarted longer than `probe_wait_max_hours` (12 in the ePIC policy)
+yields `failing` ahead of every other rule, quiet queue or
 not; low statistics yield `insufficient`. `apply()` records one `Verdict` per queue with
 the full evidence and updates the queue status to that verdict with
 `StatusChange` provenance. A manually pinned status is not overridden.
-The advisory development policy has no sticky state: every current
-sample can move an unpinned queue between healthy, degraded, failing,
-insufficient, and unknown.
+
+A queue judged failing stays failing until a job finishes there after that
+verdict, a canary included (`stand_failing`; the sample's
+`last_finished_at`). Expired evidence is not recovery: a stuck probe that
+PanDA closes, a window that empties, or a window that still holds the jobs
+from before the stop does not clear a site. On 25 December 2026 it did:
+GREX, unreachable since 13 December, read insufficient once its probe
+expired, and the pressure front moved a 50,000-job task there. The verdict's
+evidence carries `failing_judged_at`, the time of the last failing verdict
+given on evidence. A queue whose last judged verdict was not failing is not
+affected, however quiet. Every other verdict moves with the current sample.
 
 `canary evaluate [--policy FILE] [--write] [--json]` runs the
 evaluator — dry run by default. Manual state setting goes through

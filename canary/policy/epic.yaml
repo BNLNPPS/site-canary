@@ -6,7 +6,7 @@
 # versioned commit.
 
 policy: epic
-version: "2"
+version: "3"
 
 evidence:
   # Passive evidence is the latest passive sample per queue.
@@ -16,6 +16,9 @@ evidence:
   # failing, ahead of the ended-job rules (the site is not starting work).
   # Probe starts run minutes; Perlmutter's batch queue has held one 2.5 h.
   probe_wait_max_hours: 12
+
+# A queue judged failing stays failing until a job, a canary included,
+# finishes there (engine.py, stand_failing): expired evidence clears nothing.
 
 verdicts:
   # First matching rule decides, top to bottom.

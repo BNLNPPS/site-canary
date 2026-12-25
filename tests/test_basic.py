@@ -148,6 +148,43 @@ def test_policy_decide():
                            'probe_wait_h': 2.5})[0] == 'healthy'
 
 
+def test_failing_stands_until_a_job_finishes_there():
+    from canary.policy.engine import decide, stand_failing
+    from canary.policy.loader import load_policy
+    policy = load_policy()
+    judged = '2026-12-25T20:05:00+00:00'
+
+    def verdict(evidence):
+        return stand_failing(*decide(policy, evidence), evidence)[0]
+    empty = {'sample_age_hours': 0.0, 'njobs': 0, 'low_stats': True, 'probe_wait_h': 0.7}
+    before = {'sample_age_hours': 0.0, 'njobs': 41590, 'low_stats': False, 'failure_rate': 0.04,
+              'last_finished_at': '2026-12-11T12:25:12+00:00'}
+    # GREX, 25 December: the stuck probe expires and nothing is left to judge;
+    # or the window still holds the good jobs from before the stop
+    for evidence in (empty, before, {'sample_age_hours': None}):
+        assert verdict({**evidence, 'failing_judged_at': judged}) == 'failing'
+        assert verdict({**evidence, 'failing_judged_at': None}) != 'failing'
+    # one job that finishes after the failure clears it, a canary included
+    proof = {'failing_judged_at': judged, 'last_finished_at': '2026-12-26T03:00:00+00:00'}
+    assert verdict({**empty, 'njobs': 1, **proof}) == 'insufficient'
+    assert verdict({**before, **proof}) == 'healthy'
+    assert verdict({**before, **proof, 'probe_wait_h': 72.0}) == 'failing'
+
+
+def test_metrics_give_the_latest_finished_job():
+    from canary.assessor.metrics import compute_queue_metrics
+    end = datetime(2026, 12, 25, tzinfo=timezone.utc)
+
+    def job(status, hours, site='Q'):
+        at = (end - timedelta(hours=hours)).replace(tzinfo=None)
+        return {'computingsite': site, 'jobstatus': status, 'creationtime': at,
+                'starttime': at, 'endtime': at}
+    rows = [job('finished', 9), job('finished', 5), job('failed', 1), job('failed', 1, 'F')]
+    out = {q['queue']: q['last_finished_at'] for q in compute_queue_metrics(
+        rows, end - timedelta(days=14), end)['queues']}
+    assert out == {'Q': (end - timedelta(hours=5)).isoformat(), 'F': None}
+
+
 def test_waiting_probes_leave_out_jobs_held_by_their_task():
     from canary.assessor.sources import PROBE_WAITING_SQL
     # a paused task's jobs are throttled: no pilot is offered them

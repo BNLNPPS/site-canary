@@ -31,7 +31,7 @@ def write_samples(assessment):
             failure_rate=entry['failure_rate'],
             metrics={k: entry.get(k) for k in
                      ('finished', 'failed', 'other_status', 'low_stats',
-                      'finished_per_hour', 'probes_waiting',
+                      'finished_per_hour', 'last_finished_at', 'probes_waiting',
                       'probe_oldest_wait_h')},
         )
         written.append(str(sample.id))
