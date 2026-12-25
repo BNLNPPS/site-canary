@@ -164,11 +164,9 @@ the full evidence and updates the queue status to that verdict with
 
 A queue judged failing stays failing until a job finishes there after that
 verdict, a canary included (`stand_failing`; the sample's
-`last_finished_at`). Expired evidence is not recovery: a stuck probe that
-PanDA closes, a window that empties, or a window that still holds the jobs
-from before the stop does not clear a site. On 25 December 2026 it did:
-GREX, unreachable since 13 December, read insufficient once its probe
-expired, and the pressure front moved a 50,000-job task there. The verdict's
+`last_finished_at`). The verdict stands when PanDA closes a stuck probe,
+when the window empties, and when the window still holds jobs from before
+the failure. The verdict's
 evidence carries `failing_judged_at`, the time of the last failing verdict
 given on evidence. A queue whose last judged verdict was not failing is not
 affected, however quiet. Every other verdict moves with the current sample.
